@@ -3,6 +3,7 @@
 
 import { supabase } from "@/src/lib/supabaseClient";
 import { uploadDocument } from "@/src/lib/uploadDocument";
+import { onlyNumberInput } from "@/src/utils/onlyNumberInput";
 // import { uploadDocument } from "@/src/lib/uploadFile";
 import { useState } from "react";
 
@@ -15,6 +16,7 @@ interface FormState {
   total_weight_kg: string;
   quality: string;
   brand: string;
+  product: string;
   departure_port: string;
   departure_date: string;
   port_of_arrival: string;
@@ -44,6 +46,7 @@ const initialForm: FormState = {
   total_weight_kg: "",
   quality: "",
   brand: "",
+  product: "", // 👈 NUEVO
   departure_port: "",
   departure_date: "",
   port_of_arrival: "",
@@ -80,6 +83,7 @@ export default function HomePage() {
     total_weight_kg: "",
     quality: "",
     brand: "",
+    product: "",
     departure_port: "",
     departure_date: "",
     port_of_arrival: "",
@@ -122,6 +126,9 @@ export default function HomePage() {
       [e.target.name]: e.target.value,
     }));
   };
+// Nuevo estado UI
+const [productSelect, setProductSelect] = useState("");
+const [productOther, setProductOther] = useState("");
 
 
 const handleSubmit = async (e: any) => {
@@ -193,6 +200,14 @@ const handleSubmit = async (e: any) => {
         )
       : null;
 
+      const normalize = (name: string) => {
+  if (form[name] === "OTRO") {
+    return form[`${name}_other`] || "";
+  }
+  return form[name];
+};
+
+
     // === INSERTAR EN BD ===
     const { error } = await supabase.from("containers_new").insert({
       raw_timestamp: new Date().toISOString(),
@@ -200,16 +215,17 @@ const handleSubmit = async (e: any) => {
       container_number: form.container_number,
       batch: form.batch,
       number_of_packages: form.number_of_packages,
-      weight_packages_kg: form.weight_packages_kg,
+      weight_packages_kg: normalize("weight_packages_kg"),
       total_weight_kg: form.total_weight_kg,
-      quality: form.quality,
-      brand: form.brand,
-      departure_port: form.departure_port,
+      quality: normalize("quality"),
+      brand: normalize("brand"),
+      product: form.product,
+      departure_port: normalize("departure_port"),
       departure_date: form.departure_date,
-      port_of_arrival: form.port_of_arrival,
+      port_of_arrival: normalize("port_of_arrival"),
       possible_date_of_arrival: form.possible_date_of_arrival,
-      importer_cuba: form.importer_cuba,
-      incoterms: form.incoterms,
+      importer_cuba: normalize("importer_cuba"),
+      incoterms: normalize("incoterms"),
       total_price_usd: form.total_price_usd,
       price_per_t_fob_usd: form.price_per_t_fob_usd,
       price_per_t_forwarder_usd: form.price_per_t_forwarder_usd,
@@ -274,7 +290,63 @@ const handleSubmit = async (e: any) => {
     return newErrors;
   };
 
+//select con opcion otro
+  const renderSelectWithOther = (
+  label: string,
+  name: string,
+  options: string[]
+) => {
+  const value = form[name] ?? "";
 
+  const isOther = value === "OTRO";
+  const customValue = form[`${name}_other`] ?? "";
+
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="text-sm font-medium text-gray-700">{label}</label>
+
+      <select
+        name={name}
+        value={value}
+        onChange={(e) =>
+          setForm((prev: any) => ({
+            ...prev,
+            [name]: e.target.value,
+            ...(e.target.value !== "OTRO" ? { [`${name}_other`]: "" } : {})
+          }))
+        }
+        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm bg-white shadow-sm focus:ring-2 focus:ring-blue-500"
+      >
+        <option value="">Seleccione…</option>
+
+        {options.map((op) => (
+          <option key={op} value={op}>
+            {op}
+          </option>
+        ))}
+
+        <option value="OTRO">OTRO</option>
+      </select>
+
+      {isOther && (
+        <input
+          type="text"
+          placeholder={`Especifique otro ${label.toLowerCase()}`}
+          value={customValue}
+          onChange={(e) =>
+            setForm((prev: any) => ({
+              ...prev,
+              [`${name}_other`]: e.target.value,
+            }))
+          }
+          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm bg-white shadow-sm focus:ring-2 focus:ring-blue-500 mt-1"
+        />
+      )}
+    </div>
+  );
+};
+
+//campo de texto con numeros y letras
   const renderInput = (
     label: string,
     name: keyof FormState,
@@ -318,6 +390,33 @@ ${hasError ? "border-red-400" : "border-gray-300"}`}
     );
   };
 
+
+  //campo numerico
+  const renderInputNumber = (label: string, name: keyof FormState) => {
+  const value = form[name] ?? "";
+
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="text-sm font-medium text-gray-700">{label}</label>
+
+      <input
+        type="text"
+        name={name}
+        value={value}
+        onChange={(e) =>
+          setForm((prev: any) => ({
+            ...prev,
+            [name]: onlyNumberInput(e.target.value),
+          }))
+        }
+        className="w-full rounded-lg border px-3 py-2 text-sm bg-white text-gray-800 shadow-sm 
+        focus:ring-2 focus:ring-blue-500 focus:border-blue-400"
+      />
+    </div>
+  );
+};
+
+
   return (
     <div className="space-y-6">
 
@@ -326,9 +425,6 @@ ${hasError ? "border-red-400" : "border-gray-300"}`}
         <h2 className="text-2xl font-bold mb-4 text-gray-800">
           Formulario de contenedores
         </h2>
-        <p className="text-sm text-gray-500 mb-6">
-          Inserta registros directamente en <code>public.containers_new</code>.
-        </p>
 
         {successMsg && (
           <div className="bg-green-50 border border-green-300 text-green-700 rounded-lg px-4 py-2 mb-4">
@@ -350,39 +446,124 @@ ${hasError ? "border-red-400" : "border-gray-300"}`}
           </div>
 
           <div className="grid md:grid-cols-3 gap-4">
-            {renderInput("NUMBER OF PACKAGES", "number_of_packages")}
-            {renderInput("WEIGHT PACKAGES (kg)", "weight_packages_kg")}
-            {renderInput("TOTAL WEIGHT (Kg)", "total_weight_kg")}
+            {renderInputNumber("NUMBER OF PACKAGES", "number_of_packages")}
+            {renderSelectWithOther("WEIGHT PACKAGES (kg)", "weight_packages_kg", [
+  "50 kg",
+  "25 kg",
+  "1 kg"
+])}
+
+            {renderInputNumber("TOTAL WEIGHT (Kg)", "total_weight_kg")}
           </div>
 
           <div className="grid md:grid-cols-3 gap-4">
-            {renderInput("QUALITY", "quality")}
-            {renderInput("BRAND", "brand")}
-            {renderInput("DEPARTURE PORT", "departure_port")}
+            {renderSelectWithOther("QUALITY", "quality", [
+  "STANDARD",
+  "HIGH GLUTEN",
+  "SEMOLA"
+])}
+
+            {renderSelectWithOther("BRAND", "brand", [
+  "FINKA PATRON",
+  "NITZA",
+  "PERSHYY MLYN"
+])}
+
+            {renderSelectWithOther("DEPARTURE PORT", "departure_port", [
+  "CONSTANTA",
+  "ODESSA",
+  "Chornomorsk"
+])}
+
           </div>
 
           <div className="grid md:grid-cols-3 gap-4">
             {renderInput("DEPARTURE DATE", "departure_date", { type: "date" })}
-            {renderInput("PORT OF ARRIVAL", "port_of_arrival")}
+            {renderSelectWithOther("PORT OF ARRIVAL", "port_of_arrival", [
+  "MARIEL",
+  "SANTIAGO DE CUBA"
+])}
+
             {renderInput("POSSIBLE DATE OF ARRIVAL", "possible_date_of_arrival", {
               type: "date",
             })}
           </div>
 
           <div className="grid md:grid-cols-3 gap-4">
-            {renderInput("IMPORTER CUBA", "importer_cuba")}
-            {renderInput("INCONTERMS", "incoterms")}
-            {renderInput("TOTAL PRICE (USD)", "total_price_usd")}
+            {renderSelectWithOther("IMPORTER CUBA", "importer_cuba", [
+  "CONSUMIMPORT",
+  "AGRIMPEX"
+])}
+
+            {renderSelectWithOther("INCONTERMS", "incoterms", [
+  "FOB",
+  "CFR",
+  "CIF"
+])}
+
+            {renderInputNumber("TOTAL PRICE (USD)", "total_price_usd")}
           </div>
 
           <div className="grid md:grid-cols-3 gap-4">
             {renderInput("PRICE per t FOB (USD)", "price_per_t_fob_usd")}
-            {renderInput("PRICE PER T FORWARDER (USD)", "price_per_t_forwarder_usd")}
+            {renderInputNumber("PRICE PER T FORWARDER (USD)", "price_per_t_forwarder_usd")}
             {renderInput("FORWARDING COMPANY", "forwarding_company")}
           </div>
 
           <div className="grid md:grid-cols-3 gap-4">
-            {renderInput("NUMBER CONTRACT", "number_contract")}
+            {renderInputNumber("NUMBER CONTRACT", "number_contract")}
+          {/* PRODUCTO */}
+<div className="flex flex-col gap-1">
+  <label className="text-sm font-medium text-gray-700">PRODUCTO</label>
+
+  {/* SELECT PRINCIPAL */}
+  <select
+    value={productSelect}
+    onChange={(e) => {
+      const val = e.target.value;
+      setProductSelect(val);
+
+      if (val === "OTRO") {
+        // deja el input en blanco para que el usuario escriba
+        setProductOther("");
+        setForm((prev: any) => ({
+          ...prev,
+          product: "",
+        }));
+      } else {
+        setForm((prev: any) => ({
+          ...prev,
+          product: val,
+        }));
+      }
+    }}
+    className="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm shadow-sm focus:ring-2 focus:ring-blue-500"
+  >
+    <option value="">Seleccione...</option>
+    <option value="ACEITE">ACEITE</option>
+    <option value="HARINA">HARINA</option>
+    <option value="OTRO">OTRO</option>
+  </select>
+
+  {/* INPUT CUANDO ES OTRO */}
+  {productSelect === "OTRO" && (
+    <input
+      type="text"
+      placeholder="Escriba el producto"
+      value={productOther}
+      onChange={(e) => {
+        setProductOther(e.target.value);
+        setForm((prev: any) => ({
+          ...prev,
+          product: e.target.value,   // ✔ se guarda EXACTAMENTE lo que escriba
+        }));
+      }}
+      className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm shadow-sm focus:ring-2 focus:ring-blue-500"
+    />
+  )}
+</div>
+
+
 
           </div>
 

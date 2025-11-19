@@ -4,13 +4,10 @@ import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { supabase } from "@/src/lib/supabaseClient";
 import { uploadDocument } from "@/src/lib/uploadDocument";
-import { url } from "inspector";
-// import { uploadDocument } from "@/src/lib/uploadFile";
-
 
 export default function EditContainerPage() {
   const router = useRouter();
-  const params = useParams(); // ← CORRECTO EN NEXT 14
+  const params = useParams();
   const id = params?.id as string;
 
   const [loading, setLoading] = useState(false);
@@ -21,7 +18,22 @@ export default function EditContainerPage() {
 
   const [form, setForm] = useState<any>({});
 
-  // Archivos seleccionados nuevos
+  // PRODUCTO
+  const [productSelect, setProductSelect] = useState("");
+  const [productOther, setProductOther] = useState("");
+
+  useEffect(() => {
+    if (form.product) {
+      if (["ACEITE", "HARINA"].includes(form.product)) {
+        setProductSelect(form.product);
+      } else {
+        setProductSelect("OTRO");
+        setProductOther(form.product);
+      }
+    }
+  }, [form.product]);
+
+  // FILES
   const [files, setFiles] = useState<any>({
     bl_draft_file: null,
     swb_file: null,
@@ -46,7 +58,7 @@ export default function EditContainerPage() {
   };
 
   // ================================
-  // Cargar registro existente
+  // FETCH RECORD
   // ================================
   useEffect(() => {
     async function fetchRecord() {
@@ -69,144 +81,172 @@ export default function EditContainerPage() {
     fetchRecord();
   }, [id]);
 
+
   // ================================
-  // ACTUALIZAR REGISTRO
+  //  VALIDACIÓN NUMÉRICA
   // ================================
- const handleSubmit = async (e: any) => {
-  e.preventDefault();
-  setLoading(true);
-  setErrorMsg(null);
-  setSuccessMsg(null);
+  const onlyNumberInput = (value: string) => {
+    return value.replace(/[^0-9]/g, "");
+  };
 
-  try {
-    let updatedUrls: any = {};
+  // ================================
+  // SELECT + OTRO
+  // ================================
+ const renderSelectWithOther = (
+  label: string,
+  name: string,
+  options: string[]
+) => {
+  const value = form[name] ?? "";
 
-    console.log("🚀 Enviando actualización con:", form);
+  // Detectar si el valor guardado NO está en las opciones → es un OTRO real
+  const isCustomValue = value && !options.includes(value) && value !== "OTRO";
 
-    // ========== BL DRAFT ==========
-    if (files.bl_draft_file) {
-      console.log("📤 Subiendo BL DRAFT...");
-      updatedUrls.bl_draft_url = await uploadDocument(
-        files.bl_draft_file,
-        "BL_DRAFT",
-        form.bl_number,
-        form.container_number,
-        form.batch,
-        form.bl_draft_url
-      );
-    }
+  const selectValue = isCustomValue ? "OTRO" : value;
+  const customValue = isCustomValue ? value : form[`${name}_other`] ?? "";
 
-    // ========== SWB ==========
-    if (files.swb_file) {
-      console.log("📤 Subiendo SWB...");
-      updatedUrls.swb_url = await uploadDocument(
-        files.swb_file,
-        "SWB",
-        form.bl_number,
-        form.container_number,
-        form.batch,
-        form.swb_url
-      );
-    }
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="text-sm font-medium text-gray-700">{label}</label>
 
-    // ========== INVOICE FORWARDER ==========
-    if (files.invoice_forwarder_file) {
-      console.log("📤 Subiendo INVOICE FORWARDER...");
-      updatedUrls.invoice_forwarder_url = await uploadDocument(
-        files.invoice_forwarder_file,
-        "INVOICE_FORWARDER",
-        form.bl_number,
-        form.container_number,
-        form.batch,
-        form.invoice_forwarder_url
-      );
-    }
+      {/* SELECT */}
+      <select
+        value={selectValue}
+        onChange={(e) => {
+          const val = e.target.value;
 
-    // ========== CONTRACT ==========
-    if (files.contract_file) {
-      console.log("📤 Subiendo CONTRACT...");
-      updatedUrls.contract_url = await uploadDocument(
-        files.contract_file,
-        "CONTRACT",
-        form.bl_number,
-        form.container_number,
-        form.batch,
-        form.contract_url
-      );
-    }
+          if (val === "OTRO") {
+            // No cambiar el valor original hasta que escriba en el input
+            setForm((prev: any) => ({
+              ...prev,
+              [name]: "",         // aún no sabemos el valor real
+              [`${name}_other`]: customValue, // mantener si existía
+            }));
+          } else {
+            // Valor normal → guardar directamente
+            setForm((prev: any) => ({
+              ...prev,
+              [name]: val,
+              [`${name}_other`]: "",
+            }));
+          }
+        }}
+        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm bg-white shadow-sm focus:ring-2 focus:ring-blue-500"
+      >
+        <option value="">Seleccione…</option>
+        {options.map((op) => (
+          <option key={op} value={op}>
+            {op}
+          </option>
+        ))}
+        <option value="OTRO">OTRO</option>
+      </select>
 
-    // ========== INVOICE SUPPLIER ==========
-    if (files.invoice_supplier_file) {
-      console.log("📤 Subiendo INVOICE SUPPLIER...");
-      updatedUrls.invoice_supplier_url = await uploadDocument(
-        files.invoice_supplier_file,
-        "INVOICE_SUPPLIER",
-        form.bl_number,
-        form.container_number,
-        form.batch,
-        form.invoice_supplier_url
-      );
-    }
-
-    // ========== ESPECIFICATION SUPPLIER ==========
-    if (files.especification_supplier_file) {
-      console.log("📤 Subiendo ESPECIFICATION SUPPLIER...");
-      updatedUrls.especification_supplier = await uploadDocument(
-        files.especification_supplier_file,
-        "ESPECIFICATION_SUPPLIER",
-        form.bl_number,
-        form.container_number,
-        form.batch,
-        form.especification_supplier
-      );
-    }
-
-    console.log("📝 updatedUrls:", updatedUrls);
-
-    // === ACTUALIZAR REGISTRO ===
-    const { error } = await supabase
-      .from("containers_new")
-      .update({
-        ...form,
-        ...updatedUrls,
-      })
-      .eq("id", id);
-
-    if (error) {
-      console.error("❌ ERROR en UPDATE:", error);
-      setErrorMsg(error.message);
-      return;
-    }
-
-    setSuccessMsg("Registro actualizado correctamente.");
-
-    setTimeout(() => router.push("/registros"), 1200);
-
-  } catch (err: any) {
-    console.error("❌ ERROR en handleSubmit:", err);
-    setErrorMsg(err.message);
-  } finally {
-    setLoading(false);
-  }
+      {/* INPUT CUANDO ES OTRO */}
+      {selectValue === "OTRO" && (
+        <input
+          type="text"
+          placeholder={`Especifique otro ${label.toLowerCase()}`}
+          value={customValue}
+          onChange={(e) =>
+            setForm((prev: any) => ({
+              ...prev,
+              [name]: e.target.value,            // valor REAL a guardar
+              [`${name}_other`]: e.target.value, // mantener sincronizado
+            }))
+          }
+          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm bg-white shadow-sm focus:ring-2 focus:ring-blue-500 mt-1"
+        />
+      )}
+    </div>
+  );
 };
 
 
+
   // ================================
-  // RENDER INPUT
+  // INPUT NUMÉRICO
   // ================================
-  const renderInput = (
-    label: string,
-    name: string,
-    options?: { required?: boolean; type?: string; textarea?: boolean }
-  ) => {
-    const { required, type, textarea } = options || {};
+  const renderInputNumber = (label: string, name: string) => {
     const value = form[name] ?? "";
 
     return (
       <div className="flex flex-col gap-1">
-        <label className="text-sm font-medium text-gray-700">
-          {label} {required && <span className="text-red-500">*</span>}
-        </label>
+        <label className="text-sm font-medium text-gray-700">{label}</label>
+        <input
+          type="text"
+          value={value}
+          onChange={(e) =>
+            handleChange(name, onlyNumberInput(e.target.value))
+          }
+          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm bg-white shadow-sm focus:ring-2 focus:ring-blue-500"
+        />
+      </div>
+    );
+  };
+
+
+  // ================================
+  // SUBMIT UPDATE
+  // ================================
+  const handleSubmit = async (e: any) => {
+    e.preventDefault();
+    setLoading(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    try {
+      let updatedUrls: any = {};
+
+      // UPLOADS (igual que antes)
+      for (const key of Object.keys(files)) {
+        if (files[key]) {
+          const folder = key.replace("_file", "").toUpperCase();
+          updatedUrls[`${folder.toLowerCase()}_url`] = await uploadDocument(
+            files[key],
+            folder,
+            form.bl_number,
+            form.container_number,
+            form.batch,
+            form[`${folder.toLowerCase()}_url`]
+          );
+        }
+      }
+
+      // PRODUCT
+      let finalProduct = productSelect === "OTRO" ? productOther : productSelect;
+
+      const { error } = await supabase
+        .from("containers_new")
+        .update({
+          ...form,
+          ...updatedUrls,
+          product: finalProduct,
+        })
+        .eq("id", id);
+
+      if (error) throw error;
+
+      setSuccessMsg("Registro actualizado correctamente.");
+      setTimeout(() => router.push("/registros"), 1000);
+    } catch (err: any) {
+      setErrorMsg(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+
+  // ================================
+  // RENDER NORMAL INPUT
+  // ================================
+  const renderInput = (label: string, name: string, options?: any) => {
+    const { type, textarea } = options || {};
+    const value = form[name] ?? "";
+
+    return (
+      <div className="flex flex-col gap-1">
+        <label className="text-sm font-medium text-gray-700">{label}</label>
 
         {textarea ? (
           <textarea
@@ -230,7 +270,7 @@ export default function EditContainerPage() {
   if (loadingFetch) {
     return (
       <div className="text-center text-gray-600 mt-20 text-lg">
-        Cargando datos...
+        Cargando datos…
       </div>
     );
   }
@@ -256,49 +296,111 @@ export default function EditContainerPage() {
 
         <form onSubmit={handleSubmit} className="space-y-5">
 
-          {/* ==== ROWS ==== */}
+          {/* ==== CAMPOS ==== */}
           <div className="grid md:grid-cols-3 gap-4">
-            {renderInput("BL", "bl_number", { required: true })}
-            {renderInput("CONTENEDOR", "container_number", { required: true })}
-            {renderInput("BATCH", "batch", { required: true })}
+            {renderInput("BL", "bl_number")}
+            {renderInput("CONTENEDOR", "container_number")}
+            {renderInput("BATCH", "batch")}
           </div>
 
           <div className="grid md:grid-cols-3 gap-4">
-            {renderInput("NUMBER OF PACKAGES", "number_of_packages")}
-            {renderInput("WEIGHT PACKAGES (kg)", "weight_packages_kg")}
-            {renderInput("TOTAL WEIGHT (Kg)", "total_weight_kg")}
+            {renderInputNumber("NUMBER OF PACKAGES", "number_of_packages")}
+
+            {renderSelectWithOther("WEIGHT PACKAGES (kg)", "weight_packages_kg", [
+              "50 kg", "25 kg", "1 kg"
+            ])}
+
+            {renderInputNumber("TOTAL WEIGHT (Kg)", "total_weight_kg")}
           </div>
 
           <div className="grid md:grid-cols-3 gap-4">
-            {renderInput("QUALITY", "quality")}
-            {renderInput("BRAND", "brand")}
-            {renderInput("DEPARTURE PORT", "departure_port")}
+            {renderSelectWithOther("QUALITY", "quality", [
+              "STANDARD", "HIGH GLUTEN", "SEMOLA"
+            ])}
+
+            {renderSelectWithOther("BRAND", "brand", [
+              "FINKA PATRON", "NITZA", "PERSHYY MLYN"
+            ])}
+
+            {renderSelectWithOther("DEPARTURE PORT", "departure_port", [
+              "CONSTANTA", "ODESSA", "Chornomorsk"
+            ])}
           </div>
 
           <div className="grid md:grid-cols-3 gap-4">
             {renderInput("DEPARTURE DATE", "departure_date", { type: "date" })}
-            {renderInput("PORT OF ARRIVAL", "port_of_arrival")}
+
+            {renderSelectWithOther("PORT OF ARRIVAL", "port_of_arrival", [
+              "MARIEL", "SANTIAGO DE CUBA"
+            ])}
+
             {renderInput("POSSIBLE DATE OF ARRIVAL", "possible_date_of_arrival", {
-              type: "date",
+              type: "date"
             })}
           </div>
 
           <div className="grid md:grid-cols-3 gap-4">
-            {renderInput("IMPORTER CUBA", "importer_cuba")}
-            {renderInput("INCONTERMS", "incoterms")}
-            {renderInput("TOTAL PRICE (USD)", "total_price_usd")}
+            {renderSelectWithOther("IMPORTER CUBA", "importer_cuba", [
+              "CONSUMIMPORT", "AGRIMPEX"
+            ])}
+
+            {renderSelectWithOther("INCONTERMS", "incoterms", [
+              "FOB", "CFR", "CIF"
+            ])}
+
+            {renderInputNumber("TOTAL PRICE (USD)", "total_price_usd")}
           </div>
 
           <div className="grid md:grid-cols-3 gap-4">
-            {renderInput("PRICE per t FOB (USD)", "price_per_t_fob_usd")}
-            {renderInput("PRICE PER T FORWARDER (USD)", "price_per_t_forwarder_usd")}
+            {renderInputNumber("PRICE per t FOB (USD)", "price_per_t_fob_usd")}
+            {renderInputNumber("PRICE PER T FORWARDER (USD)", "price_per_t_forwarder_usd")}
             {renderInput("FORWARDING COMPANY", "forwarding_company")}
           </div>
 
-          {renderInput("NUMBER CONTRACT", "number_contract")}
+          {renderInputNumber("NUMBER CONTRACT", "number_contract")}
+
+          {/* PRODUCTO */}
+          <div className="flex flex-col gap-1">
+            <label className="text-sm font-medium text-gray-700">PRODUCTO</label>
+
+            <select
+              value={productSelect}
+              onChange={(e) => {
+                const val = e.target.value;
+                setProductSelect(val);
+
+                if (val === "OTRO") {
+                  setProductOther("");
+                  handleChange("product", "");
+                } else {
+                  handleChange("product", val);
+                }
+              }}
+              className="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm shadow-sm focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="">Seleccione...</option>
+              <option value="ACEITE">ACEITE</option>
+              <option value="HARINA">HARINA</option>
+              <option value="OTRO">OTRO</option>
+            </select>
+
+            {productSelect === "OTRO" && (
+              <input
+                type="text"
+                placeholder="Escriba el producto"
+                value={productOther}
+                onChange={(e) => {
+                  setProductOther(e.target.value);
+                  handleChange("product", e.target.value);
+                }}
+                className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm shadow-sm focus:ring-2 focus:ring-blue-500"
+              />
+            )}
+          </div>
+
           {renderInput("SPECIFICATIONS", "specifications", { textarea: true })}
           {renderInput("ESPECIFICATION SUPPLIER", "especification_supplier", {
-            textarea: true,
+            textarea: true
           })}
 
           {/* ===== ARCHIVOS ===== */}
@@ -312,22 +414,14 @@ export default function EditContainerPage() {
             ["INVOICE FORWARDER", "invoice_forwarder_url", "invoice_forwarder_file"],
             ["CONTRACT", "contract_url", "contract_file"],
             ["INVOICE SUPPLIER", "invoice_supplier_url", "invoice_supplier_file"],
-            [
-              "ESPECIFICATION SUPPLIER",
-              "especification_supplier",
-              "especification_supplier_file",
-            ],
+            ["ESPECIFICATION SUPPLIER", "especification_supplier", "especification_supplier_file"],
           ].map(([label, urlKey, fileKey]: any) => (
             <div key={label} className="mb-3">
               <label className="text-sm font-medium text-gray-700">{label}</label>
 
               {form[urlKey] ? (
                 <div className="mt-1 text-xs">
-                  <a
-                    href={form[urlKey]}
-                    target="_blank"
-                    className="text-blue-600 underline"
-                  >
+                  <a href={form[urlKey]} target="_blank" className="text-blue-600 underline">
                     Ver archivo actual
                   </a>
                 </div>
@@ -336,19 +430,17 @@ export default function EditContainerPage() {
               )}
 
               <FileInput
-                label={`Reemplazar archivo`}
+                label="Reemplazar archivo"
                 onChange={(file: File | null) => handleFileChange(fileKey, file)}
               />
             </div>
           ))}
 
-          {/* === BOTONES === */}
           <div className="flex justify-end gap-3 pt-2">
             <button
               type="button"
               onClick={() => router.push("/registros")}
               className="px-4 py-2 rounded-lg border border-gray-300 text-sm hover:bg-gray-100"
-              disabled={loading}
             >
               Cancelar
             </button>
@@ -356,20 +448,23 @@ export default function EditContainerPage() {
             <button
               type="submit"
               disabled={loading}
-              className={`px-5 py-2 rounded-lg bg-blue-600 text-white font-medium text-sm shadow-md transition 
-                ${loading ? "opacity-60 cursor-not-allowed" : "hover:bg-blue-700"}`}
+              className={`px-5 py-2 rounded-lg bg-blue-600 text-white font-medium text-sm shadow-md transition ${
+                loading ? "opacity-60" : "hover:bg-blue-700"
+              }`}
             >
               {loading ? "Guardando cambios..." : "Guardar cambios"}
             </button>
           </div>
+
         </form>
       </div>
     </div>
   );
 }
 
+
 /***************************
- * INPUT DE ARCHIVOS
+ * FILE INPUT
  ***************************/
 function FileInput({ label, onChange }: any) {
   return (

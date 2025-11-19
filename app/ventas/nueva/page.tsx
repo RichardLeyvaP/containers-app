@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/src/lib/supabaseClient";
+import { onlyNumberInput } from "@/src/utils/onlyNumberInput";
 
 interface ContainerOption {
   bl_number: string;
@@ -152,6 +153,31 @@ export default function NuevaVentaPage() {
     }
   };
 
+    //campo numerico
+    const renderInputNumber = (label: string, name: keyof FormState) => {
+    const value = form[name] ?? "";
+  
+    return (
+      <div className="flex flex-col gap-1">
+        <label className="text-sm font-medium text-gray-700">{label}</label>
+  
+        <input
+          type="text"
+          name={name}
+          value={value}
+          onChange={(e) =>
+            setForm((prev: any) => ({
+              ...prev,
+              [name]: onlyNumberInput(e.target.value),
+            }))
+          }
+          className="w-full rounded-lg border px-3 py-2 text-sm bg-white text-gray-800 shadow-sm 
+          focus:ring-2 focus:ring-blue-500 focus:border-blue-400"
+        />
+      </div>
+    );
+  };
+
   const renderInput = (
     label: string,
     name: keyof FormState,
@@ -207,7 +233,7 @@ export default function NuevaVentaPage() {
 
       <div className="bg-white border border-gray-200 rounded-2xl shadow-lg p-8">
         <h2 className="text-2xl font-bold text-gray-800 mb-2">
-          Nueva venta
+          Nueva venta.
         </h2>
         <p className="text-sm text-gray-500 mb-4">
           Registra una venta asociada a un BL y contenedor ya existentes.
@@ -286,9 +312,9 @@ export default function NuevaVentaPage() {
           {/* Datos de venta */}
           <div className="grid md:grid-cols-2 gap-4">
             {renderInput("Cliente final", "cliente_final")}
-            {renderInput("Acuerdo precio (USD)", "acuerdo_precio_usd")}
+            {renderInputNumber("Acuerdo precio (USD)", "acuerdo_precio_usd")}
             {renderInput("Vendido por", "vendido_por")}
-            {renderInput("Términos de pago (días)", "terminos_pago_dias")}
+            {renderInputNumber("Términos de pago (días)", "terminos_pago_dias")}
           </div>
 
           <div className="grid md:grid-cols-2 gap-4">
